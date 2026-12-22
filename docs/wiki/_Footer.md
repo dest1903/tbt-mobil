@@ -1,0 +1,1 @@
+[Depo / Repository](https://github.com/dest1903/tbt-mobil) · [Sürümler / Releases](https://github.com/dest1903/tbt-mobil/releases) · [Hata bildir / Report a bug](https://github.com/dest1903/tbt-mobil/issues/new) · [MIT](https://github.com/dest1903/tbt-mobil/blob/main/LICENSE)

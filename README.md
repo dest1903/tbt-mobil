@@ -23,7 +23,7 @@
 
 Son sürümün APK dosyası **Releases** bölümündedir. `TBT-Mobil.apk` dosyasını Android telefona (Android 7 ve üstü) indirip aç. Telefon sorarsa tarayıcıya "bilinmeyen uygulama yükleme" izni ver.
 
-iPhone için aynı yerdeki `TBT-Mobil.ipa` imzasızdır; [AltStore ya da Sideloadly ile](docs/wiki/Kullanim.md#iphone) kendi Apple kimliğinle yüklenir.
+iPhone için aynı yerdeki `TBT-Mobil.ipa` imzasızdır; [AltStore ya da Sideloadly ile](docs/wiki/Kurulum.md#iphone) kendi Apple kimliğinle yüklenir.
 
 ## Neler yapabilir
 
@@ -40,7 +40,7 @@ iPhone için aynı yerdeki `TBT-Mobil.ipa` imzasızdır; [AltStore ya da Sideloa
 
 - Giriş, sitenin kendi sayfasında yapılır. Uygulama şifreni okumaz ve saklamaz.
 - Uygulamanın kendi sunucusu yoktur; istatistik ya da reklam kodu içermez.
-- Taslaklar, okuma yeri ve ayarlar yalnızca telefonda tutulur.
+- Taslaklar, okuma yeri ve ayarlar telefonda tutulur, geliştiricilere gönderilmez. Telefonun yedeklemesi açıksa Google ya da Apple yedeğine girebilir.
 - Konulardaki YouTube videoları YouTube'dan, Reels'teki x.com gönderileri `api.fxtwitter.com` adresinden yüklenir. Mesajlara eklenmiş resimler de bulundukları siteden gelir.
 
 ## Geliştirme
@@ -72,7 +72,7 @@ Ayrıntılar: [Yayınlama](docs/wiki/Yayinlama.md)
 
 ## Belgeler ve katkı
 
-- [Belgeler](docs/wiki/Home.md)
+- [Wiki](https://github.com/dest1903/tbt-mobil/wiki): kurulum, kullanım, sorun giderme, gizlilik
 - [Katkı rehberi](CONTRIBUTING.md)
 - [Güvenlik açığı bildirme](SECURITY.md)
 
