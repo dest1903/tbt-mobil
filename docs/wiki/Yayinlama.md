@@ -31,10 +31,10 @@ Anahtarı kaybedersen kullanıcılar yeni sürümü ancak eskisini kaldırarak k
 
 IPA, birleştirmede APK ile birlikte derlenir ve imzasızdır; AltStore ya da Sideloadly ile kişinin kendi Apple kimliğiyle yüklenir. iOS derlemesi başarısız olursa sürüm yalnızca APK ile çıkar.
 
-Özel depoda macOS dakikaları kotadan çok daha hızlı düştüğü için pull request'lerde iOS derlenmez. Denemek için **Actions > Derle ve yayınla > Run workflow** ile `dev` dalını seç; bu, sürüm yayınlamaz.
+Uzun sürdüğü için pull request'lerde iOS derlenmez. Denemek için **Actions > Derle ve yayınla > Run workflow** ile `dev` dalını seç; bu, sürüm yayınlamaz.
 
 App Store ya da TestFlight için ücretli Apple geliştirici hesabı ve imzalama ayarı gerekir.
 
 ## Wiki
 
-Wiki sayfalarının kaynağı `docs/wiki` klasörüdür. Sayfaları burada değiştir, sonra wiki deposuna kopyala.
+Wiki sayfalarının kaynağı `docs/wiki` klasörüdür. Sayfaları burada değiştir, sonra wiki deposuna kopyala. Wiki, sayfa bağlantılarında `.md` uzantısını kullanmaz; kopyalarken kaldır.

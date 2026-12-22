@@ -104,7 +104,7 @@ jobs:
 
   ios:
     name: iOS IPA (imzasız)
-    # Özel depoda macOS dakikaları kotadan çok hızlı düşer; pull request'te derlenmez.
+    # Uzun sürdüğü için pull request'te derlenmez.
     if: github.event_name != 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 90

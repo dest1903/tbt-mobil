@@ -31,10 +31,10 @@ If you lose the key, users can only install new versions after uninstalling the 
 
 The IPA is built together with the APK on merge. It is unsigned, and people sideload it with their own Apple ID using AltStore or Sideloadly. If the iOS build fails, the release contains only the APK.
 
-macOS minutes use up a private repository's quota much faster, so pull requests do not build iOS. To test it, use **Actions > Derle ve yayınla > Run workflow** and pick `dev`; this does not publish a release.
+Pull requests do not build iOS because it takes long. To test it, use **Actions > Derle ve yayınla > Run workflow** and pick `dev`; this does not publish a release.
 
 The App Store and TestFlight require a paid Apple developer account and signing setup.
 
 ## Wiki
 
-The wiki's source is the `docs/wiki` folder. Edit pages there, then copy them to the wiki repository.
+The wiki's source is the `docs/wiki` folder. Edit pages there, then copy them to the wiki repository. Wiki page links have no `.md` extension, so remove it when copying.
