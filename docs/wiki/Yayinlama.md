@@ -29,7 +29,7 @@ Anahtarı kaybedersen kullanıcılar yeni sürümü ancak eskisini kaldırarak k
 
 ## iOS
 
-IPA, birleştirmede APK ile birlikte derlenir ve imzasızdır; AltStore ya da Sideloadly ile kişinin kendi Apple kimliğiyle yüklenir. iOS derlemesi başarısız olursa sürüm yalnızca APK ile çıkar.
+IPA, birleştirmede APK ile birlikte derlenir ve imzasızdır; AltStore ya da Sideloadly ile kişinin kendi Apple kimliğiyle yüklenir. iOS derlemesi başarısız olursa sürüm yalnızca APK ile çıkar. GitHub'da boş macOS makinesi olmadığında bu olabilir; çalışmanın sayfasında **Re-run failed jobs** seçilince IPA aynı sürüme eklenir.
 
 App Store ya da TestFlight için ücretli Apple geliştirici hesabı ve imzalama ayarı gerekir.
 

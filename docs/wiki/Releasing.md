@@ -29,7 +29,7 @@ If you lose the key, users can only install new versions after uninstalling the 
 
 ## iOS
 
-The IPA is built together with the APK on merge. It is unsigned, and people sideload it with their own Apple ID using AltStore or Sideloadly. If the iOS build fails, the release contains only the APK.
+The IPA is built together with the APK on merge. It is unsigned, and people sideload it with their own Apple ID using AltStore or Sideloadly. If the iOS build fails, the release contains only the APK. This can happen when GitHub has no free macOS machine; choose **Re-run failed jobs** on the run's page and the IPA is added to the same release.
 
 The App Store and TestFlight require a paid Apple developer account and signing setup.
 
