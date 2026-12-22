@@ -179,14 +179,17 @@ jobs:
               echo "> APK deneme anahtarıyla imzalandı; farklı anahtarla imzalı bir sürümün üstüne kurulmaz."
               echo "> The APK is signed with the debug key; it cannot be installed over a build signed with another key."
             fi
-            if [ -f TBT-Mobil.ipa ]; then
-              echo
-              echo "**TBT-Mobil.ipa** iPhone için imzasız pakettir; AltStore ya da Sideloadly ile kendi Apple kimliğinle yükle."
-              echo
-              echo "**TBT-Mobil.ipa** is an unsigned iPhone package; sideload it with your own Apple ID using AltStore or Sideloadly."
-            fi
+            echo
+            echo "**TBT-Mobil.ipa** iPhone için imzasız pakettir; AltStore ya da Sideloadly ile kendi Apple kimliğinle yükle. Listede yoksa iOS derlemesi henüz tamamlanmamıştır."
+            echo
+            echo "**TBT-Mobil.ipa** is an unsigned iPhone package; sideload it with your own Apple ID using AltStore or Sideloadly. If it is not listed, the iOS build has not finished yet."
           } > notes.md
           FILES=(TBT-Mobil.apk)
           if [ -f TBT-Mobil.ipa ]; then FILES+=(TBT-Mobil.ipa); fi
+          # GitHub'da boş macOS makinesi bulunmazsa iOS işi düşer. "Re-run failed jobs" sonradan çıkan IPA'yı aynı sürüme ekler.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --clobber
+            exit 0
+          fi
           gh release create "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "TBT Mobil $TAG" --notes-file notes.md --generate-notes --latest
