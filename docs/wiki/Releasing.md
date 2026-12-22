@@ -2,15 +2,34 @@
 
 [Türkçe](Yayinlama.md)
 
-## Flow
+```mermaid
+flowchart LR
+  C["Commit to dev"] --> P["dev → main<br>pull request"]
+  P --> T["Type check"]
+  T --> O["Approval and merge"]
+  O --> A["Android APK"]
+  O --> I["iOS IPA, unsigned"]
+  A --> R["Releases<br>latest version"]
+  I --> R
+```
 
-1. Changes are collected on the `dev` branch.
-2. For a new version, raise `version` in both `app.json` and `package.json`.
-3. Open a pull request from `dev` to `main`. Only the type check runs. Later commits to `dev` do not start another run, so check them yourself with `npm run typecheck` before pushing.
-4. One of the reviewers approves the pull request. Nobody pushes to `main` directly.
-5. When the pull request is merged, the APK and an unsigned IPA are built and added to **Releases** as the latest version, tagged `v<version>-<build>`.
+| Event | Result |
+| --- | --- |
+| Commit to `dev` | Nothing runs |
+| `dev` → `main` pull request | Type check only |
+| Merge into `main` | The APK and IPA are built and a new version is published |
+| Merge that only changes documentation | No new version |
 
-Merges that only change documentation do not create a release. CI sets the Android build number (`versionCode`).
+## Publishing a new version
+
+1. Collect changes on `dev` and check them with `npm run typecheck`.
+2. Raise `version` in both `app.json` and `package.json`.
+3. Open a pull request from `dev` to `main`. Commits added while it is open do not restart the check.
+4. Merge it with the approval of a code owner. Direct pushes to `main` are blocked.
+5. About 20 minutes later the version appears on the [Releases](https://github.com/dest1903/tbt-mobil/releases) page, tagged `v<version>-<build>`.
+6. Test the APK by installing it over the previous version on a phone.
+
+The automated build sets the Android build number (`versionCode`); do not change it by hand.
 
 ## Signing key
 
@@ -25,14 +44,15 @@ Android only installs an update that is signed with the same key as the installe
 
 Without them the APK is signed with the public debug key and the release notes say so.
 
-If you lose the key, users can only install new versions after uninstalling the old one. Keep a backup.
+> [!CAUTION]
+> If the key is lost, users can only install new versions after uninstalling the old one. Keep a backup in a safe place outside the repository.
 
 ## iOS
 
-The IPA is built together with the APK on merge. It is unsigned, and people sideload it with their own Apple ID using AltStore or Sideloadly. If the iOS build fails, the release contains only the APK. This can happen when GitHub has no free macOS machine; choose **Re-run failed jobs** on the run's page and the IPA is added to the same release.
+The IPA is unsigned; users install it [with their own Apple ID](Installation.md#iphone). The App Store and TestFlight require a paid Apple developer account and signing setup.
 
-The App Store and TestFlight require a paid Apple developer account and signing setup.
+If the iOS build fails, the release contains only the APK. This can happen when GitHub has no free macOS machine; choose **Re-run failed jobs** on the run's page and the IPA is added to the same release.
 
 ## Wiki
 
-The wiki's source is the `docs/wiki` folder. Edit pages there, then copy them to the wiki repository. Wiki page links have no `.md` extension, so remove it when copying.
+The pages' source is the `docs/wiki` folder in the repository. Edit them there, then copy them to the wiki repository. Wiki page links have no `.md` extension, so remove it when copying.

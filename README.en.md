@@ -23,7 +23,7 @@ An open-source mobile app for reading, posting and messaging on the Turkish foru
 
 The latest APK is in the **Releases** section. Download `TBT-Mobil.apk` to an Android phone (Android 7 or later) and open it. If the phone asks, allow your browser to install unknown apps.
 
-For iPhone, `TBT-Mobil.ipa` in the same place is unsigned; [sideload it with AltStore or Sideloadly](docs/wiki/User-Guide.md#iphone) using your own Apple ID.
+For iPhone, `TBT-Mobil.ipa` in the same place is unsigned; [sideload it with AltStore or Sideloadly](docs/wiki/Installation.md#iphone) using your own Apple ID.
 
 ## Features
 
@@ -40,7 +40,7 @@ For iPhone, `TBT-Mobil.ipa` in the same place is unsigned; [sideload it with Alt
 
 - You sign in on the site's own page. The app does not read or store your password.
 - The app has no server of its own and contains no analytics or advertising code.
-- Drafts, reading positions and settings stay on the phone.
+- Drafts, reading positions and settings are kept on the phone and are not sent to the developers. If the phone's backup is on, they may be included in your Google or Apple backup.
 - YouTube videos in topics load from YouTube, and x.com posts in Reels load through `api.fxtwitter.com`. Images in posts load from wherever they are hosted.
 
 ## Development
@@ -72,7 +72,7 @@ More: [Releasing](docs/wiki/Releasing.md)
 
 ## Documentation and contributing
 
-- [Documentation](docs/wiki/Home.md)
+- [Wiki](https://github.com/dest1903/tbt-mobil/wiki): installation, usage, troubleshooting, privacy
 - [Contributing guide](CONTRIBUTING.md)
 - [Reporting a vulnerability](SECURITY.md)
 
