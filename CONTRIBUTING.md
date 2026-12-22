@@ -3,7 +3,7 @@
 [English below](#contributing)
 
 1. Hata ya da öneri için önce bir issue aç. Büyük değişikliklerde koda başlamadan konuşmak iki tarafın da zamanını korur.
-2. Dalını `dev` üzerinden aç ve pull request'i `dev` dalına gönder. `master` yalnızca yayınlanan sürümleri tutar.
+2. Dalını `dev` üzerinden aç ve pull request'i `dev` dalına gönder. `main` yalnızca yayınlanan sürümleri tutar.
 3. `npm run typecheck` hatasız geçmeli.
 4. Değişikliği gerçek telefonda ya da emülatörde dene. Kayıtlı veri biçimi değiştiyse eski sürümün üstüne kurarak da dene.
 5. Pull request'te neyin değiştiğini ve nasıl denediğini yaz; ekran değiştiyse görüntü ekle.
@@ -20,7 +20,7 @@
 # Contributing
 
 1. Open an issue first for bugs and ideas. Discussing large changes before coding saves time for everyone.
-2. Branch from `dev` and open your pull request against `dev`. `master` only holds released versions.
+2. Branch from `dev` and open your pull request against `dev`. `main` only holds released versions.
 3. `npm run typecheck` must pass.
 4. Try the change on a real phone or an emulator. If you changed a stored data format, also test by installing over the previous version.
 5. Describe what changed and how you tested it. Include a screenshot for visual changes.
