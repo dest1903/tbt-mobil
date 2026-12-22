@@ -4,6 +4,12 @@
 
 [Türkçe](README.md) · **English**
 
+<p align="center">
+  <a href="https://github.com/dest1903/tbt-mobil/releases/latest/download/TBT-Mobil.apk"><img src="https://img.shields.io/github/v/release/dest1903/tbt-mobil?style=for-the-badge&amp;label=Download%20Android%20APK&amp;logo=android&amp;color=3DDC84" alt="Download Android APK"></a>
+  <a href="https://github.com/dest1903/tbt-mobil/releases/latest/download/TBT-Mobil.ipa"><img src="https://img.shields.io/github/v/release/dest1903/tbt-mobil?style=for-the-badge&amp;label=Download%20iOS%20IPA&amp;logo=apple&amp;color=555555" alt="Download iOS IPA"></a>
+  <br><sub>These links always download the latest version. The iOS package is unsigned.</sub>
+</p>
+
 An open-source mobile app for reading, posting and messaging on the Turkish forum [tahribat.com](https://www.tahribat.com). Built with React Native and Expo. The app's interface is in Turkish.
 
 | Feed | Forums | Light theme | Profile |

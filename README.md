@@ -4,6 +4,12 @@
 
 **Türkçe** · [English](README.en.md)
 
+<p align="center">
+  <a href="https://github.com/dest1903/tbt-mobil/releases/latest/download/TBT-Mobil.apk"><img src="https://img.shields.io/github/v/release/dest1903/tbt-mobil?style=for-the-badge&amp;label=Android%20APK%20indir&amp;logo=android&amp;color=3DDC84" alt="Android APK indir"></a>
+  <a href="https://github.com/dest1903/tbt-mobil/releases/latest/download/TBT-Mobil.ipa"><img src="https://img.shields.io/github/v/release/dest1903/tbt-mobil?style=for-the-badge&amp;label=iOS%20IPA%20indir&amp;logo=apple&amp;color=555555" alt="iOS IPA indir"></a>
+  <br><sub>Bağlantılar her zaman son sürümü indirir. iOS paketi imzasızdır.</sub>
+</p>
+
 [tahribat.com](https://www.tahribat.com) forumunu telefonda okumak, yazmak ve üyelerle mesajlaşmak için açık kaynaklı mobil uygulama. React Native ve Expo ile yazıldı.
 
 | Akış | Forumlar | Açık tema | Profil |
