@@ -58,7 +58,7 @@ More: [Development](docs/wiki/Development.md) · [Architecture](docs/wiki/Archit
 | Event | Result |
 | --- | --- |
 | Commit to `dev` | Nothing runs |
-| `dev` → `main` pull request opened | Type check and a test APK |
+| `dev` → `main` pull request opened | Type check only |
 | Pull request merged | The APK and an unsigned IPA are built and added to **Releases** as the latest version |
 
 More: [Releasing](docs/wiki/Releasing.md)

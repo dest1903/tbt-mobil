@@ -1,10 +1,10 @@
-# main dalına pull request açılınca: tip denetimi yapılır, deneme APK'sı derlenir (Actions > Artifacts).
+# main dalına pull request açılınca: yalnızca tip denetimi yapılır.
 # Pull request birleşince: APK ve imzasız IPA derlenir, Releases bölümüne "Latest" sürüm olarak eklenir.
-# dev dalına gönderilen commit'ler hiçbir şey çalıştırmaz. Elle denemek için: Actions > Run workflow > dev.
+# dev dalına gönderilen commit'ler hiçbir şey çalıştırmaz; APK ve IPA yalnızca main'de derlenir.
 #
-# On a pull request to main: type check and a test APK (Actions > Artifacts).
+# On a pull request to main: type check only.
 # When the pull request is merged: the APK and an unsigned IPA are published as the "Latest" release.
-# Commits to dev run nothing. To test by hand: Actions > Run workflow > dev.
+# Commits to dev run nothing; the APK and IPA are only built on main.
 #
 # İmza anahtarı / signing key (Settings > Secrets and variables > Actions):
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
@@ -14,7 +14,7 @@
 name: Derle ve yayınla
 
 on:
-  # "synchronize" bilerek yok: pull request açıkken dev'e gönderilen commit yeniden derleme başlatmaz.
+  # "synchronize" bilerek yok: pull request açıkken dev'e gönderilen commit yeni çalışma başlatmaz.
   pull_request:
     branches: [main]
     types: [opened, reopened]
@@ -48,11 +48,12 @@ jobs:
 
   android:
     name: Android APK
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      # Pull request kodu henüz incelenmemiştir; imza anahtarı ona verilmez.
-      SIGNED: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+      # Adımın kendi env'i if içinde görünmez; gizli anahtarın varlığı iş düzeyinde okunur.
+      SIGNED: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
     outputs:
       signed: ${{ env.SIGNED }}
     steps:
@@ -104,8 +105,7 @@ jobs:
 
   ios:
     name: iOS IPA (imzasız)
-    # Uzun sürdüğü için pull request'te derlenmez.
-    if: github.event_name != 'pull_request'
+    if: github.ref == 'refs/heads/main'
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -146,7 +146,7 @@ jobs:
     needs: [check, android, ios]
     # iOS derlemesi başarısız olsa da APK yayınlanır.
     if: >-
-      !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+      !cancelled() && github.ref == 'refs/heads/main'
       && needs.check.result == 'success' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10

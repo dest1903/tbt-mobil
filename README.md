@@ -58,7 +58,7 @@ Ayrıntılar: [Geliştirme](docs/wiki/Gelistirme.md) · [Mimari](docs/wiki/Mimar
 | Olay | Sonuç |
 | --- | --- |
 | `dev` dalına commit | Hiçbir şey çalışmaz |
-| `dev` → `main` pull request'i açılması | Tip denetimi ve deneme APK'sı |
+| `dev` → `main` pull request'i açılması | Yalnızca tip denetimi |
 | Pull request'in birleşmesi | APK ve imzasız IPA derlenir, **Releases** bölümüne son sürüm olarak eklenir |
 
 Ayrıntılar: [Yayınlama](docs/wiki/Yayinlama.md)
