@@ -5,11 +5,9 @@
 [Türkçe](README.md) · **English**
 
 <p align="center">
-  <a href="https://github.com/dest1903/tbt-mobil/wiki"><img src="https://img.shields.io/badge/Wiki%3A%20guides%20and%20documentation-4C6E93?style=for-the-badge&amp;logo=gitbook&amp;logoColor=white" alt="Wiki: guides and documentation"></a>
-</p>
-<p align="center">
-  <a href="https://github.com/dest1903/tbt-mobil/releases/latest/download/TBT-Mobil.apk"><img src="https://img.shields.io/github/v/release/dest1903/tbt-mobil?style=for-the-badge&amp;label=Download%20Android%20APK&amp;logo=android&amp;color=3DDC84" alt="Download Android APK"></a>
-  <a href="https://github.com/dest1903/tbt-mobil/releases/latest/download/TBT-Mobil.ipa"><img src="https://img.shields.io/github/v/release/dest1903/tbt-mobil?style=for-the-badge&amp;label=Download%20iOS%20IPA&amp;logo=apple&amp;color=555555" alt="Download iOS IPA"></a>
+  <a href="https://github.com/dest1903/tbt-mobil/wiki"><img src="docs/images/wiki.svg" alt="Wiki: guides and documentation"></a>
+  <a href="https://github.com/dest1903/tbt-mobil/releases/latest/download/TBT-Mobil.apk"><img src="docs/images/indir-android.svg" alt="Download Android APK"></a>
+  <a href="https://github.com/dest1903/tbt-mobil/releases/latest/download/TBT-Mobil.ipa"><img src="docs/images/indir-ios.svg" alt="Download iOS IPA"></a>
   <br><sub>These links always download the latest version. The iOS package is unsigned.</sub>
 </p>
 
