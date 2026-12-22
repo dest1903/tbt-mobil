@@ -1,15 +1,17 @@
 # master dalına pull request açılınca: tip denetimi yapılır, deneme APK'sı derlenir (Actions > Artifacts).
-# Pull request birleşince: APK derlenir ve Releases bölümüne "Latest" sürüm olarak eklenir.
+# Pull request birleşince: APK ve imzasız IPA derlenir, Releases bölümüne "Latest" sürüm olarak eklenir.
+# Pull request'te iOS'u da denemek için "ios" etiketini ekleyip yeni commit gönder.
 #
 # On a pull request to master: type check and a test APK (Actions > Artifacts).
-# When the pull request is merged: the APK is built and published as the "Latest" release.
+# When the pull request is merged: the APK and an unsigned IPA are published as the "Latest" release.
+# To test iOS on a pull request, add the "ios" label and push a new commit.
 #
 # İmza anahtarı / signing key (Settings > Secrets and variables > Actions):
 #   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
 # Tanımlı değilse APK, Expo'nun herkese açık deneme anahtarıyla imzalanır; bu yalnızca deneme içindir.
 # Without them the APK is signed with Expo's public debug key, which is only suitable for testing.
 
-name: APK
+name: Derle ve yayınla
 
 on:
   pull_request:
@@ -98,10 +100,52 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  ios:
+    name: iOS IPA (imzasız)
+    # Özel depoda macOS dakikaları kotadan çok hızlı düşer; pull request'te yalnızca "ios" etiketi varsa derlenir.
+    if: github.event_name != 'pull_request' || contains(github.event.pull_request.labels.*.name, 'ios')
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Sürüm numarası
+        run: node .github/scripts/version-code.js
+      # prebuild CocoaPods kurulumunu da yapar.
+      - run: npx expo prebuild --platform ios
+      # Apple geliştirici hesabı yok; paket imzasız çıkar, kuran kişi kendi Apple kimliğiyle imzalar.
+      - name: IPA derle
+        working-directory: ios
+        run: |
+          set -o pipefail
+          WORKSPACE=$(ls -d *.xcworkspace | head -n 1)
+          xcodebuild -workspace "$WORKSPACE" -scheme "${WORKSPACE%.xcworkspace}" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 60
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -qry ../TBT-Mobil.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TBT-Mobil-ipa
+          path: TBT-Mobil.ipa
+          if-no-files-found: error
+          retention-days: 14
+
   release:
     name: Sürümü yayınla
-    needs: [check, android]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    needs: [check, android, ios]
+    # iOS derlemesi başarısız olsa da APK yayınlanır.
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+      && needs.check.result == 'success' && needs.android.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -113,6 +157,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: TBT-Mobil-apk
+      - uses: actions/download-artifact@v8
+        if: needs.ios.result == 'success'
+        with:
+          name: TBT-Mobil-ipa
       - name: Release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -126,9 +174,17 @@ jobs:
             echo "Download **TBT-Mobil.apk** and install it on an Android phone (Android 7 or later)."
             if [ "$SIGNED" != "true" ]; then
               echo
-              echo "> Deneme anahtarıyla imzalandı; farklı anahtarla imzalı bir sürümün üstüne kurulmaz."
-              echo "> Signed with the debug key; it cannot be installed over a build signed with another key."
+              echo "> APK deneme anahtarıyla imzalandı; farklı anahtarla imzalı bir sürümün üstüne kurulmaz."
+              echo "> The APK is signed with the debug key; it cannot be installed over a build signed with another key."
+            fi
+            if [ -f TBT-Mobil.ipa ]; then
+              echo
+              echo "**TBT-Mobil.ipa** iPhone için imzasız pakettir; AltStore ya da Sideloadly ile kendi Apple kimliğinle yükle."
+              echo
+              echo "**TBT-Mobil.ipa** is an unsigned iPhone package; sideload it with your own Apple ID using AltStore or Sideloadly."
             fi
           } > notes.md
-          gh release create "$TAG" TBT-Mobil.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+          FILES=(TBT-Mobil.apk)
+          if [ -f TBT-Mobil.ipa ]; then FILES+=(TBT-Mobil.ipa); fi
+          gh release create "$TAG" "${FILES[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "TBT Mobil $TAG" --notes-file notes.md --generate-notes --latest

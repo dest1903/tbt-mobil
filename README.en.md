@@ -16,6 +16,8 @@ An open-source mobile app for reading, posting and messaging on the Turkish foru
 
 The latest APK is in the **Releases** section. Download `TBT-Mobil.apk` to an Android phone (Android 7 or later) and open it. If the phone asks, allow your browser to install unknown apps.
 
+For iPhone, `TBT-Mobil.ipa` in the same place is unsigned; [sideload it with AltStore or Sideloadly](docs/wiki/User-Guide.md#iphone) using your own Apple ID.
+
 ## Features
 
 - **Feed and forums:** active topics, forum areas, articles, search across the forum and inside a topic
@@ -57,7 +59,7 @@ More: [Development](docs/wiki/Development.md) · [Architecture](docs/wiki/Archit
 | --- | --- |
 | Push to `dev` | Working branch; nothing is built |
 | Pull request to `master` | Type check and a test APK |
-| Pull request merged | The APK is built and added to **Releases** as the latest version |
+| Pull request merged | The APK and an unsigned IPA are built and added to **Releases** as the latest version |
 
 More: [Releasing](docs/wiki/Releasing.md)
 

@@ -7,7 +7,7 @@
 1. Changes are collected on the `dev` branch.
 2. For a new version, raise `version` in both `app.json` and `package.json`.
 3. Open a pull request from `dev` to `master`. The type check runs and a test APK is built; you will find it under **Artifacts** on the run's page.
-4. When the pull request is merged, the APK is built again and added to **Releases** as the latest version, tagged `v<version>-<build>`.
+4. When the pull request is merged, the APK and an unsigned IPA are built and added to **Releases** as the latest version, tagged `v<version>-<build>`.
 
 Merges that only change documentation do not create a release. CI sets the Android build number (`versionCode`).
 
@@ -28,7 +28,11 @@ If you lose the key, users can only install new versions after uninstalling the 
 
 ## iOS
 
-Started manually with **Actions > iOS IPA > Run workflow**. It produces an unsigned IPA that people sideload with their own Apple ID using AltStore or Sideloadly.
+The IPA is built together with the APK on merge. It is unsigned, and people sideload it with their own Apple ID using AltStore or Sideloadly. If the iOS build fails, the release contains only the APK.
+
+macOS minutes use up a private repository's quota much faster, so pull requests do not build iOS. To test it, add the `ios` label to the pull request and push a new commit.
+
+The App Store and TestFlight require a paid Apple developer account and signing setup.
 
 ## Wiki
 

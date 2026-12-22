@@ -7,7 +7,7 @@
 1. Değişiklikler `dev` dalında toplanır.
 2. Yeni sürüm için `app.json` ve `package.json` içindeki `version` değerini birlikte artır.
 3. `dev` dalından `master` dalına pull request aç. Tip denetimi çalışır ve deneme APK'sı derlenir; dosya, çalışmanın **Artifacts** bölümündedir.
-4. Pull request birleşince APK yeniden derlenir ve **Releases** bölümüne `v<sürüm>-<derleme>` etiketiyle son sürüm olarak eklenir.
+4. Pull request birleşince APK ve imzasız IPA derlenir ve **Releases** bölümüne `v<sürüm>-<derleme>` etiketiyle son sürüm olarak eklenir.
 
 Yalnızca belge değişen birleştirmelerde yeni sürüm çıkmaz. Android derleme numarası (`versionCode`) CI tarafından verilir.
 
@@ -28,7 +28,11 @@ Anahtarı kaybedersen kullanıcılar yeni sürümü ancak eskisini kaldırarak k
 
 ## iOS
 
-**Actions > iOS IPA > Run workflow** ile elle başlatılır. İmzasız IPA üretir; AltStore ya da Sideloadly ile kişinin kendi Apple kimliğiyle yüklenir.
+IPA, birleştirmede APK ile birlikte derlenir ve imzasızdır; AltStore ya da Sideloadly ile kişinin kendi Apple kimliğiyle yüklenir. iOS derlemesi başarısız olursa sürüm yalnızca APK ile çıkar.
+
+Özel depoda macOS dakikaları kotadan çok daha hızlı düştüğü için pull request'lerde iOS derlenmez. Denemek için pull request'e `ios` etiketini ekle ve yeni commit gönder.
+
+App Store ya da TestFlight için ücretli Apple geliştirici hesabı ve imzalama ayarı gerekir.
 
 ## Wiki
 

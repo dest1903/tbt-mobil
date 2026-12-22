@@ -10,6 +10,10 @@
 
 "Uygulama yüklenmedi" ya da "paket çakışıyor" uyarısı, telefondaki sürümün farklı bir anahtarla imzalandığını gösterir. Eski uygulamayı kaldırıp yenisini kur. Kaldırınca yalnızca telefonda duran taslaklar ve sonra oku listesi silinir.
 
+### iPhone
+
+Uygulama App Store'da değildir. **Releases** bölümündeki `TBT-Mobil.ipa` imzasızdır; bilgisayardan AltStore ya da Sideloadly ile kendi Apple kimliğini kullanarak yükle. Ücretsiz Apple kimliğiyle yüklenen uygulama 7 gün sonra açılmaz olur; aynı araçla yenilemek gerekir.
+
 ## Sekmeler
 
 | Sekme | İçerik |

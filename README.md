@@ -16,6 +16,8 @@
 
 Son sürümün APK dosyası **Releases** bölümündedir. `TBT-Mobil.apk` dosyasını Android telefona (Android 7 ve üstü) indirip aç. Telefon sorarsa tarayıcıya "bilinmeyen uygulama yükleme" izni ver.
 
+iPhone için aynı yerdeki `TBT-Mobil.ipa` imzasızdır; [AltStore ya da Sideloadly ile](docs/wiki/Kullanim.md#iphone) kendi Apple kimliğinle yüklenir.
+
 ## Neler yapabilir
 
 - **Akış ve forumlar:** aktif konular, bölümler, yazılar, forumda ve konu içinde arama
@@ -57,7 +59,7 @@ Ayrıntılar: [Geliştirme](docs/wiki/Gelistirme.md) · [Mimari](docs/wiki/Mimar
 | --- | --- |
 | `dev` dalına gönderme | Çalışma dalı; derleme yapılmaz |
 | `master` dalına pull request | Tip denetimi ve deneme APK'sı |
-| Pull request'in birleşmesi | APK derlenir, **Releases** bölümüne son sürüm olarak eklenir |
+| Pull request'in birleşmesi | APK ve imzasız IPA derlenir, **Releases** bölümüne son sürüm olarak eklenir |
 
 Ayrıntılar: [Yayınlama](docs/wiki/Yayinlama.md)
 

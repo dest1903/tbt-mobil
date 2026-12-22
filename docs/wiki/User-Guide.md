@@ -10,6 +10,10 @@
 
 An "App not installed" or "package conflicts" message means the installed version was signed with a different key. Uninstall the old app and install the new one. Uninstalling only deletes what is stored on the phone, such as drafts and the read-later list.
 
+### iPhone
+
+The app is not on the App Store. `TBT-Mobil.ipa` in **Releases** is unsigned; install it from a computer with AltStore or Sideloadly using your own Apple ID. Apps installed with a free Apple ID stop opening after 7 days and must be refreshed with the same tool.
+
 ## Tabs
 
 | Tab | Content |
