@@ -1,0 +1,48 @@
+# Yalnızca elle başlatılır: Actions > iOS IPA > Run workflow. Özel depoda macOS dakikaları kotadan çok daha hızlı düşer.
+# Apple geliştirici hesabı olmadan imzasız IPA üretir; AltStore ya da Sideloadly ile kendi Apple kimliğinle yüklenir.
+#
+# Manual only. Produces an unsigned IPA to sideload with your own Apple ID (AltStore, Sideloadly).
+
+name: iOS IPA
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    name: iOS IPA (imzasız)
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Sürüm numarası
+        run: node .github/scripts/version-code.js
+      # prebuild CocoaPods kurulumunu da yapar.
+      - run: npx expo prebuild --platform ios
+      - name: Uygulamayı derle
+        working-directory: ios
+        run: |
+          set -o pipefail
+          WORKSPACE=$(ls -d *.xcworkspace | head -n 1)
+          xcodebuild -workspace "$WORKSPACE" -scheme "${WORKSPACE%.xcworkspace}" -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tail -n 40
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/*.app Payload/
+          zip -qry ../TBT-Mobil.ipa Payload
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TBT-Mobil-ipa
+          path: TBT-Mobil.ipa
+          if-no-files-found: error

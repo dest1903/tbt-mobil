@@ -1,0 +1,134 @@
+# master dalına pull request açılınca: tip denetimi yapılır, deneme APK'sı derlenir (Actions > Artifacts).
+# Pull request birleşince: APK derlenir ve Releases bölümüne "Latest" sürüm olarak eklenir.
+#
+# On a pull request to master: type check and a test APK (Actions > Artifacts).
+# When the pull request is merged: the APK is built and published as the "Latest" release.
+#
+# İmza anahtarı / signing key (Settings > Secrets and variables > Actions):
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# Tanımlı değilse APK, Expo'nun herkese açık deneme anahtarıyla imzalanır; bu yalnızca deneme içindir.
+# Without them the APK is signed with Expo's public debug key, which is only suitable for testing.
+
+name: APK
+
+on:
+  pull_request:
+    branches: [master]
+  push:
+    branches: [master]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    name: Tip denetimi
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+
+  android:
+    name: Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Pull request kodu henüz incelenmemiştir; imza anahtarı ona verilmez.
+      SIGNED: ${{ github.event_name != 'pull_request' && secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    outputs:
+      signed: ${{ env.SIGNED }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v6
+
+      - run: npm ci
+
+      # Her derlemenin numarası bir öncekinden büyük olsun ki telefon güncelleme olarak kursun.
+      - name: Sürüm numarası
+        run: node .github/scripts/version-code.js
+
+      - run: npx expo prebuild --platform android --no-install
+
+      - name: İmza anahtarı
+        if: env.SIGNED == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE" | base64 -d > android/app/release.keystore
+          node .github/scripts/android-signing.js android/app/build.gradle
+
+      - name: APK derle
+        working-directory: android
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ env.SIGNED == 'true' && secrets.ANDROID_KEYSTORE_PASSWORD || '' }}
+          ANDROID_KEY_ALIAS: ${{ env.SIGNED == 'true' && secrets.ANDROID_KEY_ALIAS || '' }}
+          ANDROID_KEY_PASSWORD: ${{ env.SIGNED == 'true' && secrets.ANDROID_KEY_PASSWORD || '' }}
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a -Pexpo.useLegacyPackaging=true
+
+      - run: mv android/app/build/outputs/apk/release/app-release.apk TBT-Mobil.apk
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: TBT-Mobil-apk
+          path: TBT-Mobil.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Sürümü yayınla
+    needs: [check, android]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: TBT-Mobil-apk
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ needs.android.outputs.signed }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v${VERSION}-${GITHUB_RUN_NUMBER}"
+          {
+            echo "**TBT-Mobil.apk** dosyasını Android telefona indirip kur (Android 7 ve üstü)."
+            echo
+            echo "Download **TBT-Mobil.apk** and install it on an Android phone (Android 7 or later)."
+            if [ "$SIGNED" != "true" ]; then
+              echo
+              echo "> Deneme anahtarıyla imzalandı; farklı anahtarla imzalı bir sürümün üstüne kurulmaz."
+              echo "> Signed with the debug key; it cannot be installed over a build signed with another key."
+            fi
+          } > notes.md
+          gh release create "$TAG" TBT-Mobil.apk --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "TBT Mobil $TAG" --notes-file notes.md --generate-notes --latest
