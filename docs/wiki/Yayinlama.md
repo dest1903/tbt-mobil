@@ -55,4 +55,11 @@ iOS derlemesi başarısız olursa sürüm yalnızca APK ile çıkar. GitHub'da b
 
 ## Wiki
 
-Sayfaların kaynağı depodaki `docs/wiki` klasörüdür. Değişikliği orada yap, sonra wiki deposuna kopyala. Wiki, sayfa bağlantılarında `.md` uzantısını kullanmaz; kopyalarken kaldır.
+Sayfaların kaynağı depodaki `docs/wiki` klasörüdür. Değişikliği orada yap, wiki'de doğrudan düzenleme. Sonra kopyala:
+
+```bash
+git clone https://github.com/dest1903/tbt-mobil.wiki.git ../tbt-mobil.wiki
+node docs/wiki-sync.js ../tbt-mobil.wiki
+```
+
+Ardından wiki klonunda commit atıp gönder.

@@ -55,4 +55,11 @@ If the iOS build fails, the release contains only the APK. This can happen when 
 
 ## Wiki
 
-The pages' source is the `docs/wiki` folder in the repository. Edit them there, then copy them to the wiki repository. Wiki page links have no `.md` extension, so remove it when copying.
+The pages' source is the `docs/wiki` folder in the repository. Edit them there, not directly in the wiki. Then copy them:
+
+```bash
+git clone https://github.com/dest1903/tbt-mobil.wiki.git ../tbt-mobil.wiki
+node docs/wiki-sync.js ../tbt-mobil.wiki
+```
+
+Finally, commit and push in the wiki clone.
