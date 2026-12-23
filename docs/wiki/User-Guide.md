@@ -65,7 +65,7 @@ Private messages are in the **Online** tab, with one chat per person. An open ch
 
 ## Reels
 
-Images and videos from topics are shown from newest to oldest; swipe vertically to browse. The app remembers what you have watched and continues from there. **Konu** (Topic) opens the topic a post comes from.
+Images and videos from topics are shown from newest to oldest; swipe vertically to browse. Topics opened or replied to in the last 30 days are scanned from start to end; older topics follow. Images and videos that were deleted or cannot be opened are left out. The app remembers what you have watched and continues from there. **Konu** (Topic) opens the topic a post comes from.
 
 ## Members
 

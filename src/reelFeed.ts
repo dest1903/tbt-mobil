@@ -20,6 +20,10 @@ export type Reel = {
 /** Okunacak konu. lastPostDate biliniyorsa sıra sınırı ondan, bilinmiyorsa okunan son mesajdan çıkar. */
 export type FeedTopic = { id: number; topic: string; messages: number; lastPostDate?: string | null; isStatic?: boolean };
 
+/** Konunun okunmamış önceki parçası. before: içindeki hiçbir mesaj bu tarihten yeni olamaz. */
+export type OlderPart = { chunk: number; before: string };
+type Part = OlderPart & { t: FeedTopic };
+
 export type FeedSource = {
   /** Son bir ayda yazılan konular, site sırasıyla (en son yazılan başta, sabitler en başta). */
   recent: () => Promise<FeedTopic[]>;
@@ -27,8 +31,10 @@ export type FeedSource = {
   areas: () => Promise<number[]>;
   /** Bölümün bir sayfası. Sitede açılış tarihine göre sıralı; burada sayfa içinde son yazılana göre sıralanır. */
   areaPage: (areaId: number, page: number) => Promise<{ topics: FeedTopic[]; pages: number }>;
-  /** Konunun son sayfasındaki görselli gönderiler ve o sayfadaki en son mesajın tarihi. */
-  topicReels: (t: FeedTopic) => Promise<{ reels: Reel[]; lastDate: string | null; cached?: boolean }>;
+  /** Konunun bir parçasındaki (verilmezse sonundaki) görselli gönderiler, en son mesajın tarihi ve varsa önceki parça. */
+  topicReels: (t: FeedTopic, chunk?: number) => Promise<{ reels: Reel[]; lastDate: string | null; older: OlderPart | null; cached?: boolean }>;
+  /** Gönderiyi yalnızca açılabilen medyasıyla döner; hiçbiri açılmıyorsa null. */
+  usable: (r: Reel) => Promise<Reel | null>;
   wait: (ms: number) => Promise<void>;
   /** 429 (çok istek) hatası mı. */
   isRateLimit: (e: unknown) => boolean;
@@ -47,6 +53,7 @@ export type FeedState = {
   /** Bölüm tamponu sıkıştırılmış: [konu, mesaj sayısı, son yazı tarihi]. */
   areaList: { id: number; page: number; pages: number; buf: [number, number, string][] }[];
   seen: number[];
+  parts: Part[];
   pending: Reel[];
   bound: string | null;
   stopAt: string | null;
@@ -57,13 +64,15 @@ export class ReelFeed {
   private queue: FeedTopic[] = [];
   private areaList: Area[] = [];
   private seen = new Set<number>();
+  /** Son 30 günün konularının önceki parçaları; sırası (tarihi) gelince okunur, böylece konu baştan sona taranır. */
+  private parts: Part[] = [];
   private pending: Reel[] = [];
   /** İzlenmiş gönderiler; akış bitince sırayla gösterilir. */
   private again: Reel[] = [];
   private keys = new Set<string>();
   /** Art arda yalnızca izlenmiş gönderi çıkan konu sayısı. */
   private dry = 0;
-  /** Henüz okunmamış hiçbir gönderi bu tarihten yeni olamaz. null: sınır yok, hepsi gösterilebilir. */
+  /** Henüz okunmamış hiçbir konu bu tarihten yeni olamaz. null: okunacak konu kalmadı. */
   private bound: string | null = '9999';
   private stopped = false;
 
@@ -89,6 +98,7 @@ export class ReelFeed {
         }),
       }));
       this.seen = new Set(st.seen);
+      this.parts = st.parts;
       this.pending = st.pending;
       this.keys = new Set(st.pending.map((r) => r.key));
       this.bound = st.bound;
@@ -100,13 +110,25 @@ export class ReelFeed {
     return this.stopAt !== null;
   }
 
+  /** Önceki parçaların en yenisi. */
+  private get nextPart(): Part | null {
+    return this.parts.reduce<Part | null>((m, p) => (!m || p.before > m.before ? p : m), null);
+  }
+
+  /** Okunmamış hiçbir gönderi (konu ya da önceki parça) bu tarihten yeni olamaz. null: hepsi gösterilebilir. */
+  private get limit(): string | null {
+    const part = this.nextPart?.before ?? null;
+    return part !== null && (this.bound === null || part > this.bound) ? part : this.bound;
+  }
+
   private get reachedStop() {
-    return this.stopAt !== null && (this.bound === null || this.bound < this.stopAt);
+    const limit = this.limit;
+    return this.stopAt !== null && (limit === null || limit < this.stopAt);
   }
 
   get finished() {
     if (this.reachedStop) return !this.pending.length;
-    return this.phase === 'done' && !this.pending.length && !this.again.length;
+    return this.phase === 'done' && !this.parts.length && !this.pending.length && !this.again.length;
   }
 
   /**
@@ -125,6 +147,7 @@ export class ReelFeed {
         buf: a.buf.map((t) => [t.id, t.messages, t.lastPostDate ?? ''] as [number, number, string]),
       })),
       seen: [...this.seen],
+      parts: this.parts,
       pending,
       bound: this.bound,
       stopAt: this.stopAt,
@@ -148,13 +171,15 @@ export class ReelFeed {
   private release() {
     this.pending.sort((a, b) => b.date.localeCompare(a.date));
     const ready: Reel[] = [];
-    while (this.pending.length && (this.bound === null || this.pending[0].date >= this.bound)) ready.push(this.pending.shift()!);
+    // İzlenen aralığın içindeki gönderiler önceki oturumun kaydından gelir; burada verilirse sıra bozulur ve iki kez çıkar.
+    const limit = this.reachedStop ? this.stopAt : this.limit;
+    while (this.pending.length && (limit === null || this.pending[0].date >= limit)) ready.push(this.pending.shift()!);
     // İzlenen aralığa gelindi: oradan sonrası önceki oturumun kaydından devam eder.
     if (this.reachedStop) {
       this.pending = [];
       return ready;
     }
-    if (this.stopAt === null && this.phase === 'done' && !this.pending.length && this.again.length) {
+    if (this.stopAt === null && this.phase === 'done' && !this.parts.length && !this.pending.length && this.again.length) {
       this.again.sort((a, b) => b.date.localeCompare(a.date));
       ready.push(...this.again.splice(0).map((r) => ({ ...r, again: true })));
     }
@@ -180,10 +205,10 @@ export class ReelFeed {
     else if (any) this.dry++;
   }
 
-  private async read(t: FeedTopic) {
+  private async read(t: FeedTopic, chunk?: number) {
     for (;;) {
       try {
-        const r = await this.src.topicReels(t);
+        const r = await this.src.topicReels(t, chunk);
         if (!r.cached) await this.src.wait(GAP_MS);
         return r;
       } catch (e) {
@@ -198,6 +223,17 @@ export class ReelFeed {
   }
 
   private async step() {
+    const part = this.nextPart;
+    if (part && (this.bound === null || part.before >= this.bound)) {
+      const r = await this.read(part.t, part.chunk);
+      if (!r && this.stopped) return;
+      this.parts = this.parts.filter((p) => p !== part);
+      if (r) this.add(r.reels);
+      // Açılamayan parça atlanır, ondan öncekiler yine okunur.
+      const older = r ? r.older : part.chunk > 1 ? { chunk: part.chunk - 1, before: part.before } : null;
+      if (older) this.parts.push({ ...older, t: part.t });
+      return;
+    }
     if (this.phase === 'start') {
       const list = await this.src.recent();
       // Sabit konular sırayı bozar: önce onlar okunur ama sınırı değiştirmezler.
@@ -216,6 +252,7 @@ export class ReelFeed {
       this.seen.add(t.id);
       const r = await this.read(t);
       if (r) this.add(r.reels);
+      if (r?.older) this.parts.push({ ...r.older, t });
       if (!t.isStatic && r?.lastDate && (this.bound === null || r.lastDate < this.bound)) this.bound = r.lastDate;
       return;
     }
@@ -295,8 +332,9 @@ const MAX_SEGMENTS = 3;
 export class ReelChain {
   private segs: { feed: ReelFeed; viewed: boolean; delivered: Reel[] }[] = [];
   private owner = new Map<string, { viewed: boolean }>();
+  private stopped = false;
 
-  constructor(src: FeedSource, skip: (key: string) => boolean, saved: ChainState | null, newestViewed: string | null) {
+  constructor(private src: FeedSource, skip: (key: string) => boolean, saved: ChainState | null, newestViewed: string | null) {
     const restored = newestViewed ? (saved?.segments ?? []) : [];
     this.segs.push({ feed: new ReelFeed(src, skip, { stopAt: newestViewed }), viewed: false, delivered: [] });
     for (const state of restored) {
@@ -315,19 +353,22 @@ export class ReelChain {
   }
 
   stop() {
+    this.stopped = true;
     this.segs.forEach((s) => s.feed.stop());
   }
 
   async more(min = 3): Promise<Reel[]> {
     const out: Reel[] = [];
     for (const seg of this.segs) {
-      if (out.length >= min) break;
-      if (seg.feed.finished) continue;
-      const next = await seg.feed.more(min - out.length);
-      for (const r of next) this.owner.set(r.key, seg);
-      seg.delivered.push(...next);
-      out.push(...next);
-      if (!seg.feed.finished) break;
+      while (!this.stopped && out.length < min && !seg.feed.finished) {
+        // Sonradan yeni mesaj yazılan konu önceki halkanın sırasında da olabilir: verilmiş gönderi tekrar verilmez.
+        const found = (await seg.feed.more(min - out.length)).filter((r) => !this.owner.has(r.key));
+        for (const r of found) this.owner.set(r.key, seg);
+        const next = (await Promise.all(found.map((r) => this.src.usable(r)))).filter((r) => r !== null);
+        seg.delivered.push(...next);
+        out.push(...next);
+      }
+      if (this.stopped || out.length >= min) break;
     }
     return out;
   }

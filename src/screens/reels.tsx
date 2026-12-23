@@ -9,7 +9,7 @@ import { toBlocks } from '../Html';
 import { ImageViewer } from '../ImageViewer';
 import { loadSeenReels, markReelSeen, newestSeenReel } from '../local';
 import { learnMembers } from '../people';
-import { ChainState, FeedTopic, Media, Reel, ReelChain } from '../reelFeed';
+import { ChainState, FeedTopic, Media, OlderPart, Reel, ReelChain } from '../reelFeed';
 import { useSession } from '../session';
 import { useTheme } from '../theme';
 import { Button, Loader, Avatar, useTabRefresh } from '../ui';
@@ -60,6 +60,47 @@ async function expandTweets(media: Found[]): Promise<Media[]> {
   return out.filter((m, i) => out.findIndex((x) => x.src === m.src) === i).slice(0, 10);
 }
 
+/** Yalnızca başlıkları ister; dosyanın kendisi inmez. Yanıt gelmezse null. */
+async function probe(url: string, method: 'HEAD' | 'GET' = 'HEAD') {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    return await fetch(url, { method, signal: ctrl.signal });
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Medya gerçekten açılıyor mu? Silinmiş resim, resim diye eklenmiş sayfa bağlantısı ve oynatılamayan
+ * (silinmiş, gizli, gömmeye kapalı) YouTube videosu Reels'te boş ekran olarak kalır.
+ */
+const aliveCache = new Map<string, Promise<boolean>>();
+function isAlive(m: Media): Promise<boolean> {
+  let p = aliveCache.get(m.src);
+  if (!p) {
+    p = (async () => {
+      const yt = m.kind === 'video' && youtubeId(m.src);
+      const res = yt
+        ? await probe(`https://www.youtube.com/oembed?format=json&url=${encodeURIComponent(`https://www.youtube.com/watch?v=${yt}`)}`, 'GET')
+        : await probe(m.src);
+      if (!res) {
+        // Siteye de ulaşılamıyorsa sorun bağlantıda: gönderi elenmez, sonra yeniden denetlenir.
+        if (await probe(`${SITE}/favicon.ico`)) return false;
+        aliveCache.delete(m.src);
+        return true;
+      }
+      if (yt) return ![400, 401, 403, 404].includes(res.status);
+      if (res.status === 404 || res.status === 410) return false;
+      return !(m.kind === 'image' && res.ok && /^text\/html/i.test(res.headers.get('content-type') ?? ''));
+    })();
+    aliveCache.set(m.src, p);
+  }
+  return p;
+}
+
 /** Mesajdaki görseller, videolar ve metin. Alıntılanan eski mesajın görselleri tekrar gösterilmez. */
 function readPost(post: Post) {
   const media: Found[] = [];
@@ -85,23 +126,23 @@ function readPost(post: Post) {
 }
 
 /** Konuların okunmuş Reels sonuçları; mesaj sayısı değişmediyse konu yeniden indirilmez. */
-type Cached = { m: number; reels: Reel[]; lastDate: string | null; at: number };
-// v3: x.com gönderileri de okunuyor; eski kayıtlarda yoklar.
-const CACHE_KEY = 'reels-topics-v3';
-const STATE_KEY = 'reels-state-v2';
+type Cached = { m: number; reels: Reel[]; lastDate: string | null; older: OlderPart | null; at: number };
+// v4 / v3: konuların önceki parçaları da okunuyor; eski kayıtlarda yoklar.
+const CACHE_KEY = 'reels-topics-v4';
+const STATE_KEY = 'reels-state-v3';
 const MAX_CACHE = 500;
 /** Bu kadar süre geçince akış eskimiş sayılır: sekmeye ya da uygulamaya dönünce en yeniden başlar. */
 const STALE_MS = 10 * 60 * 1000;
 let topicCache: Record<string, Cached> = {};
-AsyncStorage.removeItem('reels-topics-v2').catch(() => {});
+for (const old of ['reels-topics-v2', 'reels-topics-v3', 'reels-state-v2']) AsyncStorage.removeItem(old).catch(() => {});
 const cacheReady = AsyncStorage.getItem(CACHE_KEY)
   .then((raw) => {
     topicCache = raw ? JSON.parse(raw) : {};
   })
   .catch(() => {});
 let cacheTimer: ReturnType<typeof setTimeout> | null = null;
-function remember(id: number, value: Cached) {
-  topicCache[id] = value;
+function remember(key: string, value: Cached) {
+  topicCache[key] = value;
   const keys = Object.keys(topicCache);
   if (keys.length > MAX_CACHE) {
     keys.sort((a, b) => topicCache[a].at - topicCache[b].at);
@@ -132,33 +173,38 @@ function remember(id: number, value: Cached) {
       })),
     };
   },
-  topicReels: async (t: FeedTopic) => {
+  topicReels: async (t: FeedTopic, part?: number) => {
     await cacheReady;
-    const hit = topicCache[t.id];
+    const cacheKey = part ? `${t.id}/${part}` : String(t.id);
+    const hit = topicCache[cacheKey];
     // Son yazılan konularda görsel düzenlemeyle sonradan eklenebilir (mesaj sayısı değişmez): kayıt kısa süre geçerli.
     const usable = hit && hit.m === t.messages && (t.lastPostDate != null || Date.now() - hit.at < STALE_MS);
-    if (usable) return { reels: hit.reels, lastDate: hit.lastDate, cached: true };
-    // Son 100 mesaj okunur (site tek istekte 100 verir); son parça çok kısaysa bir önceki de eklenir.
+    if (usable) return { reels: hit.reels, lastDate: hit.lastDate, older: hit.older, cached: true };
+    // Parça verilmediyse son 100 mesaj okunur (site tek istekte 100 verir); son parça çok kısaysa bir önceki de eklenir.
     const CHUNK = 100;
-    let chunk = Math.max(1, Math.ceil(t.messages / CHUNK));
+    let chunk = part ?? Math.max(1, Math.ceil(t.messages / CHUNK));
     let detail = await api.topicChunk(t.id, chunk);
-    if (!detail.posts.length && detail.totalPosts) {
+    if (!part && !detail.posts.length && detail.totalPosts) {
       await wait(350);
       chunk = Math.max(1, Math.ceil(detail.totalPosts / CHUNK));
       detail = await api.topicChunk(t.id, chunk);
     }
     let posts = detail.posts.map((p, i) => ({ p, index: (chunk - 1) * CHUNK + i }));
-    if (posts.length < 40 && chunk > 1) {
+    let first = chunk;
+    if (!part && posts.length < 40 && chunk > 1) {
       await wait(350);
       try {
         const prev = await api.topicChunk(t.id, chunk - 1);
         posts = [...prev.posts.map((p, i) => ({ p, index: (chunk - 2) * CHUNK + i })), ...posts];
+        first = chunk - 1;
       } catch {
-        // Önceki parça açılamazsa son parçayla yetinilir.
+        // Önceki parça açılamazsa sırası gelince yeniden denenir.
       }
     }
     learnMembers(posts.map((x) => x.p));
     const lastDate = posts.reduce<string | null>((m, { p }) => (!m || p.postDate > m ? p.postDate : m), null);
+    const firstDate = posts.reduce<string | null>((m, { p }) => (!m || p.postDate < m ? p.postDate : m), null);
+    const older = first > 1 && firstDate ? { chunk: first - 1, before: firstDate } : null;
     const found = posts.map(({ p, index }) => ({ p, index, ...readPost(p) }));
     const reels: Reel[] = [];
     for (const { p, index, media: raw, text } of found) {
@@ -178,8 +224,13 @@ function remember(id: number, value: Cached) {
         media,
       });
     }
-    remember(t.id, { m: t.messages, reels, lastDate, at: Date.now() });
-    return { reels, lastDate };
+    remember(cacheKey, { m: t.messages, reels, lastDate, older, at: Date.now() });
+    return { reels, lastDate, older };
+  },
+  usable: async (r: Reel): Promise<Reel | null> => {
+    const alive = await Promise.all(r.media.map(isAlive));
+    const media = r.media.filter((_, i) => alive[i]);
+    return media.length ? { ...r, media } : null;
   },
   wait,
   isRateLimit: (e: unknown) => e instanceof ApiError && e.status === 429,

@@ -63,7 +63,7 @@ Bir yanıta ya da konuya en çok 5 resim eklenir. Resim, seçtiğin anda siteye 
 
 ## Reels
 
-Konulardaki görsel ve videolar yeniden eskiye sıralanır; dikey kaydırarak gezilir. Uygulama izlediklerini hatırlar ve kaldığın yerden sürer. **Konu** düğmesi, gönderinin geçtiği konuyu açar.
+Konulardaki görsel ve videolar yeniden eskiye sıralanır; dikey kaydırarak gezilir. Son 30 günde açılan ya da yanıt yazılan konular baştan sona taranır; ardından daha eski konulara geçilir. Silinmiş ya da açılmayan resim ve videolar gösterilmez. Uygulama izlediklerini hatırlar ve kaldığın yerden sürer. **Konu** düğmesi, gönderinin geçtiği konuyu açar.
 
 ## Üyeler
 
