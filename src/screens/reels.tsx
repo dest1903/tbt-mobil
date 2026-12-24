@@ -17,17 +17,31 @@ import { Video, youtubeId } from '../Video';
 
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
-/** Mesajda bulunan medya; x.com gönderileri sonradan açılır. */
-type Found = Media | { kind: 'tweet'; src: string };
+/**
+ * Forum isteklerini seyreltir: ilk istekler sık gider ki Reels çabuk açılsın, sonrakiler 350 ms arayla.
+ * Kullanılmadıkça hak yeniden birikir.
+ */
+const BURST = 24;
+let tokens = BURST;
+let lastSlot = 0;
+async function paced<T>(run: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  if (lastSlot - now > 10000) lastSlot = now; // Telefonun saati geri alınmış.
+  if (now > lastSlot) tokens = Math.min(BURST, tokens + (now - lastSlot) / 350);
+  lastSlot = Math.max(now, lastSlot + (tokens >= 1 ? 100 : 350));
+  tokens = Math.max(0, tokens - 1);
+  if (lastSlot > now) await wait(lastSlot - now);
+  return run();
+}
 
 /** x.com / twitter.com gönderi adresinden gönderi numarası. */
 function tweetId(url: string) {
   return url.match(/^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter|fxtwitter|vxtwitter|fixupx)\.com\/\w+\/status(?:es)?\/(\d+)/i)?.[1] ?? null;
 }
 
-/** x.com gönderisinin görselleri ve videoları; fxtwitter'ın açık API'sinden. Açılamazsa boş döner. */
-const tweetCache = new Map<string, Promise<Media[]>>();
-function tweetMedia(id: string): Promise<Media[]> {
+/** x.com gönderisinin görselleri ve videoları; fxtwitter'ın açık API'sinden. Şu an ulaşılamıyorsa null. */
+const tweetCache = new Map<string, Promise<Media[] | null>>();
+function tweetMedia(id: string): Promise<Media[] | null> {
   let p = tweetCache.get(id);
   if (!p) {
     p = (async () => {
@@ -35,6 +49,7 @@ function tweetMedia(id: string): Promise<Media[]> {
       const timer = setTimeout(() => ctrl.abort(), 8000);
       try {
         const res = await fetch(`https://api.fxtwitter.com/i/status/${id}`, { signal: ctrl.signal });
+        if (res.status === 429 || res.status >= 500) throw new Error(String(res.status));
         if (!res.ok) return [];
         const m = (await res.json())?.tweet?.media?.all ?? [];
         return m.flatMap((x: any): Media[] =>
@@ -42,7 +57,7 @@ function tweetMedia(id: string): Promise<Media[]> {
         );
       } catch {
         tweetCache.delete(id);
-        return [];
+        return null;
       } finally {
         clearTimeout(timer);
       }
@@ -52,12 +67,18 @@ function tweetMedia(id: string): Promise<Media[]> {
   return p;
 }
 
-/** Mesajdaki x.com gönderilerini görsellerine ve videolarına açar. */
-async function expandTweets(media: Found[]): Promise<Media[]> {
-  if (!media.some((m) => m.kind === 'tweet')) return media as Media[];
-  const out: Media[] = [];
-  for (const m of media) out.push(...(m.kind === 'tweet' ? await tweetMedia(m.src) : [m]));
-  return out.filter((m, i) => out.findIndex((x) => x.src === m.src) === i).slice(0, 10);
+/** Mesajdaki x.com gönderilerini görsellerine ve videolarına açar; sonuç konu kaydına da yazılır. */
+async function expandTweets(r: Reel): Promise<Media[]> {
+  if (!r.media.some((m) => m.kind === 'tweet')) return r.media;
+  const parts = await Promise.all(r.media.map((m) => (m.kind === 'tweet' ? tweetMedia(m.src) : [m])));
+  const all = parts.flatMap((p) => p ?? []);
+  const media = all.filter((m, i) => all.findIndex((x) => x.src === m.src) === i).slice(0, 10);
+  if (parts.every((p) => p !== null)) {
+    // Sonraki açılışta yeniden sorulmasın.
+    r.media = media;
+    saveCacheSoon();
+  }
+  return media;
 }
 
 /** Yalnızca başlıkları ister; dosyanın kendisi inmez. Yanıt gelmezse null. */
@@ -103,7 +124,7 @@ function isAlive(m: Media): Promise<boolean> {
 
 /** Mesajdaki görseller, videolar ve metin. Alıntılanan eski mesajın görselleri tekrar gösterilmez. */
 function readPost(post: Post) {
-  const media: Found[] = [];
+  const media: Media[] = [];
   const text: string[] = [];
   const walk = (blocks: ReturnType<typeof toBlocks>) => {
     for (const b of blocks) {
@@ -148,13 +169,17 @@ function remember(key: string, value: Cached) {
     keys.sort((a, b) => topicCache[a].at - topicCache[b].at);
     for (const k of keys.slice(0, keys.length - MAX_CACHE)) delete topicCache[k];
   }
+  saveCacheSoon();
+}
+function saveCacheSoon() {
   if (cacheTimer) clearTimeout(cacheTimer);
   cacheTimer = setTimeout(() => {
     AsyncStorage.setItem(CACHE_KEY, JSON.stringify(topicCache)).catch(() => {});
   }, 1500);
 }
 
-/** Sitenin konuları ve bölüm listeleri, Reels akışına kaynak olarak. */const source = {
+/** Sitenin konuları ve bölüm listeleri, Reels akışına kaynak olarak. */
+const source = {
   recent: async (): Promise<FeedTopic[]> =>
     (await api.activeTopics(720)).map((t) => ({ id: t.id, topic: t.topic, messages: t.messages, isStatic: t.isStatic })),
   areas: async () =>
@@ -179,22 +204,21 @@ function remember(key: string, value: Cached) {
     const hit = topicCache[cacheKey];
     // Son yazılan konularda görsel düzenlemeyle sonradan eklenebilir (mesaj sayısı değişmez): kayıt kısa süre geçerli.
     const usable = hit && hit.m === t.messages && (t.lastPostDate != null || Date.now() - hit.at < STALE_MS);
-    if (usable) return { reels: hit.reels, lastDate: hit.lastDate, older: hit.older, cached: true };
+    // Medyası olmadığı anlaşılan x.com gönderileri kayıtta boş durur.
+    if (usable) return { reels: hit.reels.filter((r) => r.media.length), lastDate: hit.lastDate, older: hit.older };
     // Parça verilmediyse son 100 mesaj okunur (site tek istekte 100 verir); son parça çok kısaysa bir önceki de eklenir.
     const CHUNK = 100;
     let chunk = part ?? Math.max(1, Math.ceil(t.messages / CHUNK));
-    let detail = await api.topicChunk(t.id, chunk);
+    let detail = await paced(() => api.topicChunk(t.id, chunk));
     if (!part && !detail.posts.length && detail.totalPosts) {
-      await wait(350);
       chunk = Math.max(1, Math.ceil(detail.totalPosts / CHUNK));
-      detail = await api.topicChunk(t.id, chunk);
+      detail = await paced(() => api.topicChunk(t.id, chunk));
     }
     let posts = detail.posts.map((p, i) => ({ p, index: (chunk - 1) * CHUNK + i }));
     let first = chunk;
     if (!part && posts.length < 40 && chunk > 1) {
-      await wait(350);
       try {
-        const prev = await api.topicChunk(t.id, chunk - 1);
+        const prev = await paced(() => api.topicChunk(t.id, chunk - 1));
         posts = [...prev.posts.map((p, i) => ({ p, index: (chunk - 2) * CHUNK + i })), ...posts];
         first = chunk - 1;
       } catch {
@@ -207,9 +231,7 @@ function remember(key: string, value: Cached) {
     const older = first > 1 && firstDate ? { chunk: first - 1, before: firstDate } : null;
     const found = posts.map(({ p, index }) => ({ p, index, ...readPost(p) }));
     const reels: Reel[] = [];
-    for (const { p, index, media: raw, text } of found) {
-      if (!raw.length) continue;
-      const media = await expandTweets(raw);
+    for (const { p, index, media, text } of found) {
       if (!media.length) continue;
       reels.push({
         key: `${t.id}-${p.messageId ?? 'ilk'}`,
@@ -224,12 +246,16 @@ function remember(key: string, value: Cached) {
         media,
       });
     }
+    // x.com yanıtı yavaş: en yeni gönderininki beklenmeden istenir, sırası gelince hazır olur.
+    const newest = reels.reduce<Reel | null>((m, r) => (!m || r.date > m.date ? r : m), null);
+    for (const m of newest?.media ?? []) if (m.kind === 'tweet') tweetMedia(m.src);
     remember(cacheKey, { m: t.messages, reels, lastDate, older, at: Date.now() });
     return { reels, lastDate, older };
   },
   usable: async (r: Reel): Promise<Reel | null> => {
-    const alive = await Promise.all(r.media.map(isAlive));
-    const media = r.media.filter((_, i) => alive[i]);
+    const all = await expandTweets(r);
+    const alive = await Promise.all(all.map(isAlive));
+    const media = all.filter((_, i) => alive[i]);
     return media.length ? { ...r, media } : null;
   },
   wait,
@@ -263,10 +289,12 @@ async function buildChain(live: ChainState | null) {
 /** Uygulama açılınca arka planda hazırlanan ilk Reels gönderileri. */
 type Warm = { taken: boolean; at: number; chain: ReelChain | null; seen: Set<string>; reels: Reel[]; done: Promise<void> };
 let warm: Warm | null = null;
+/** Reels ekranı açıldı; arka planda ayrıca hazırlamak aynı konuları iki kez okutur. */
+let opened = false;
 
 /** Reels sekmesine geçmeden ilk birkaç gönderiyi ve resimlerini hazırlar; sekme açılınca beklemeden gösterilir. */
 export function warmReels() {
-  if (warm) return;
+  if (warm || opened) return;
   const w: Warm = { taken: false, at: Date.now(), chain: null, seen: new Set(), reels: [], done: Promise.resolve() };
   warm = w;
   w.done = (async () => {
@@ -274,8 +302,8 @@ export function warmReels() {
     w.chain = chain;
     w.seen = seen;
     while (!w.taken && w.reels.length < 3 && !chain.finished) {
-      const next = await chain.more(3);
-      w.reels.push(...next);
+      // Birer birer: sekme bu sırada açılırsa üçünün birden bitmesi beklenmez.
+      w.reels.push(...(await chain.more(1)));
     }
     for (const r of w.reels.slice(0, 2))
       for (const m of r.media) if (m.kind === 'image') Image.prefetch(m.src).catch(() => {});
@@ -458,16 +486,19 @@ export function ReelsScreen({ navigation }: any) {
   const startedAt = useRef(0);
   const list = useRef<FlatList<Reel>>(null);
 
-  const loadMore = useCallback(async () => {
+  /** first: ekran boş; ilk gönderi bulunur bulunmaz gösterilir, devamı arkadan gelir. */
+  const loadMore = useCallback(async (first = false) => {
     const f = feed.current;
     if (!f || busyRef.current || f.finished) return;
     busyRef.current = true;
     setBusy(true);
     setError(null);
     try {
-      const next = await f.more(3);
-      if (feed.current !== f) return;
-      if (next.length) setReels((r) => [...r, ...next]);
+      for (const min of first ? [1, 3] : [3]) {
+        const next = await f.more(min);
+        if (feed.current !== f) return;
+        if (next.length) setReels((r) => [...r, ...next]);
+      }
       setFinished(f.finished);
     } catch (e) {
       if (feed.current === f) setError(errorText(e));
@@ -502,6 +533,7 @@ export function ReelsScreen({ navigation }: any) {
     feed.current = null;
     const run = ++runs.current;
     startedAt.current = Date.now();
+    opened = true;
     // Uygulama açılırken arka planda hazırlanan akış varsa onu kullan; çok bekletilmişse eskimiştir, atılır.
     const w = warm;
     if (w && !w.taken && Date.now() - w.at > STALE_MS) {
@@ -525,7 +557,7 @@ export function ReelsScreen({ navigation }: any) {
         setFinished(w.chain.finished);
         busyRef.current = false;
         setBusy(false);
-        if (w.reels.length < 3) loadMore();
+        if (w.reels.length < 3) loadMore(!w.reels.length);
         return;
       }
       busyRef.current = false;
@@ -539,7 +571,7 @@ export function ReelsScreen({ navigation }: any) {
     setActiveKey(null);
     setFinished(false);
     list.current?.scrollToOffset({ offset: 0, animated: false });
-    loadMore();
+    loadMore(true);
   }, [loadMore]);
 
   useEffect(() => {

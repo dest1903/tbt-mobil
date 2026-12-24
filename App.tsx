@@ -67,7 +67,7 @@ function useAlertNavigation() {
 
   // Reels sekmesi açılmadan ilk gönderileri arka planda hazırla; ilk ekranın yüklenmesini beklemek için biraz geç başlar.
   useEffect(() => {
-    const t = setTimeout(warmReels, 4000);
+    const t = setTimeout(warmReels, 1500);
     return () => clearTimeout(t);
   }, []);
 }
