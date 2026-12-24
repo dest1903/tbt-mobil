@@ -2,7 +2,8 @@
 // artık gelemeyeceği kesinleşince listeye eklenir. Böylece liste baştan sona en yeniden eskiye sıralı kalır
 // ve gösterilmiş bir gönderinin üstüne sonradan yenisi girmez.
 
-export type Media = { kind: 'image' | 'video'; src: string };
+/** tweet: henüz açılmamış x.com gönderisi (src numarası); gösterilmeden önce usable içinde görsellerine açılır. */
+export type Media = { kind: 'image' | 'video' | 'tweet'; src: string };
 export type Reel = {
   key: string;
   topicId: number;
@@ -24,6 +25,8 @@ export type FeedTopic = { id: number; topic: string; messages: number; lastPostD
 export type OlderPart = { chunk: number; before: string };
 type Part = OlderPart & { t: FeedTopic };
 
+export type TopicReels = { reels: Reel[]; lastDate: string | null; older: OlderPart | null };
+
 export type FeedSource = {
   /** Son bir ayda yazılan konular, site sırasıyla (en son yazılan başta, sabitler en başta). */
   recent: () => Promise<FeedTopic[]>;
@@ -31,8 +34,11 @@ export type FeedSource = {
   areas: () => Promise<number[]>;
   /** Bölümün bir sayfası. Sitede açılış tarihine göre sıralı; burada sayfa içinde son yazılana göre sıralanır. */
   areaPage: (areaId: number, page: number) => Promise<{ topics: FeedTopic[]; pages: number }>;
-  /** Konunun bir parçasındaki (verilmezse sonundaki) görselli gönderiler, en son mesajın tarihi ve varsa önceki parça. */
-  topicReels: (t: FeedTopic, chunk?: number) => Promise<{ reels: Reel[]; lastDate: string | null; older: OlderPart | null; cached?: boolean }>;
+  /**
+   * Konunun bir parçasındaki (verilmezse sonundaki) görselli gönderiler, en son mesajın tarihi ve varsa önceki parça.
+   * Aynı anda birkaç konu istenebilir; istekleri seyreltmek kaynağın işidir.
+   */
+  topicReels: (t: FeedTopic, chunk?: number) => Promise<TopicReels>;
   /** Gönderiyi yalnızca açılabilen medyasıyla döner; hiçbiri açılmıyorsa null. */
   usable: (r: Reel) => Promise<Reel | null>;
   wait: (ms: number) => Promise<void>;
@@ -41,6 +47,8 @@ export type FeedSource = {
 };
 
 const GAP_MS = 350;
+/** Son yazılan konulardan bu kadarı aynı anda okunur; sonuçlar yine sırayla işlenir. */
+const LANES = 5;
 /** Bu kadar konu art arda yalnızca izlenmiş gönderi verirse izlenenler de gösterilmeye başlar. */
 const DRY_LIMIT = 15;
 
@@ -75,6 +83,8 @@ export class ReelFeed {
   /** Henüz okunmamış hiçbir konu bu tarihten yeni olamaz. null: okunacak konu kalmadı. */
   private bound: string | null = '9999';
   private stopped = false;
+  /** Sırası gelmeden okunmaya başlanan konular. */
+  private ahead = new Map<number, Promise<TopicReels | null>>();
 
   /** Bu tarihten eski gönderilere inince akış biter (daha önce izlenen aralığın başı). */
   private stopAt: string | null = null;
@@ -205,12 +215,19 @@ export class ReelFeed {
     else if (any) this.dry++;
   }
 
-  private async read(t: FeedTopic, chunk?: number) {
+  /** Konuyu okur; beklerken kuyruktaki sonraki konuları da okumaya başlar. Kuyruk ve sıra değişmez. */
+  private readQueued(t: FeedTopic) {
+    const p = this.ahead.get(t.id) ?? this.read(t);
+    this.ahead.delete(t.id);
+    for (const n of this.queue.slice(0, LANES - 1))
+      if (!this.seen.has(n.id) && !this.ahead.has(n.id)) this.ahead.set(n.id, this.read(n));
+    return p;
+  }
+
+  private async read(t: FeedTopic, chunk?: number): Promise<TopicReels | null> {
     for (;;) {
       try {
-        const r = await this.src.topicReels(t, chunk);
-        if (!r.cached) await this.src.wait(GAP_MS);
-        return r;
+        return await this.src.topicReels(t, chunk);
       } catch (e) {
         if (this.src.isRateLimit(e)) {
           await this.src.wait(30000);
@@ -250,7 +267,7 @@ export class ReelFeed {
       }
       if (this.seen.has(t.id)) return;
       this.seen.add(t.id);
-      const r = await this.read(t);
+      const r = await this.readQueued(t);
       if (r) this.add(r.reels);
       if (r?.older) this.parts.push({ ...r.older, t });
       if (!t.isStatic && r?.lastDate && (this.bound === null || r.lastDate < this.bound)) this.bound = r.lastDate;
@@ -324,32 +341,37 @@ export type ChainState = { segments: FeedState[] };
 
 const MAX_SEGMENTS = 3;
 
+/** waiting: sırası gelmiş, medyası denetlenen gönderiler. */
+type Segment = { feed: ReelFeed; viewed: boolean; delivered: Reel[]; waiting: { reel: Reel; check: Promise<Reel | null> }[] };
+const segment = (feed: ReelFeed, viewed: boolean): Segment => ({ feed, viewed, delivered: [], waiting: [] });
+const isDone = (s: Segment) => s.feed.finished && !s.waiting.length;
+
 /**
  * Oturumlar arası Reels akışı. Açılışta en yeniden başlayan bir akış, daha önce izlenen en yeni gönderiye
  * gelince durur; ardından önceki oturumlardan kalan akışlar kaldıkları yerden devam eder. Böylece bir yıl
  * geriye inilmiş olsa bile tekrar açınca izlenen aralık baştan okunmaz.
  */
 export class ReelChain {
-  private segs: { feed: ReelFeed; viewed: boolean; delivered: Reel[] }[] = [];
+  private segs: Segment[] = [];
   private owner = new Map<string, { viewed: boolean }>();
   private stopped = false;
 
   constructor(private src: FeedSource, skip: (key: string) => boolean, saved: ChainState | null, newestViewed: string | null) {
     const restored = newestViewed ? (saved?.segments ?? []) : [];
-    this.segs.push({ feed: new ReelFeed(src, skip, { stopAt: newestViewed }), viewed: false, delivered: [] });
+    this.segs.push(segment(new ReelFeed(src, skip, { stopAt: newestViewed }), false));
     for (const state of restored) {
       try {
-        this.segs.push({ feed: new ReelFeed(src, skip, { state }), viewed: true, delivered: [] });
+        this.segs.push(segment(new ReelFeed(src, skip, { state }), true));
       } catch {
         // Bozuk ya da eski biçimli kayıt atlanır; akış yine çalışır.
       }
     }
     // Son halka hep sınırsız olmalı ki akış sonsuz sürsün.
-    if (this.segs[this.segs.length - 1].feed.hasStop) this.segs.push({ feed: new ReelFeed(src, skip), viewed: false, delivered: [] });
+    if (this.segs[this.segs.length - 1].feed.hasStop) this.segs.push(segment(new ReelFeed(src, skip), false));
   }
 
   get finished() {
-    return this.segs.every((s) => s.feed.finished);
+    return this.segs.every(isDone);
   }
 
   stop() {
@@ -360,13 +382,24 @@ export class ReelChain {
   async more(min = 3): Promise<Reel[]> {
     const out: Reel[] = [];
     for (const seg of this.segs) {
-      while (!this.stopped && out.length < min && !seg.feed.finished) {
+      while (!this.stopped && out.length < min && !isDone(seg)) {
+        // Denetimler birlikte yürür ama baştaki hazır olunca hemen verilir; yavaş bir bağlantı öndekileri bekletmez.
+        const head = seg.waiting[0];
+        if (head) {
+          const reel = await head.check;
+          seg.waiting.shift();
+          if (reel) {
+            seg.delivered.push(reel);
+            out.push(reel);
+          }
+          continue;
+        }
         // Sonradan yeni mesaj yazılan konu önceki halkanın sırasında da olabilir: verilmiş gönderi tekrar verilmez.
         const found = (await seg.feed.more(min - out.length)).filter((r) => !this.owner.has(r.key));
-        for (const r of found) this.owner.set(r.key, seg);
-        const next = (await Promise.all(found.map((r) => this.src.usable(r)))).filter((r) => r !== null);
-        seg.delivered.push(...next);
-        out.push(...next);
+        for (const r of found) {
+          this.owner.set(r.key, seg);
+          seg.waiting.push({ reel: r, check: this.src.usable(r).catch(() => null) });
+        }
       }
       if (this.stopped || out.length >= min) break;
     }
@@ -381,8 +414,8 @@ export class ReelChain {
 
   /** Durumu saklar; gösterilip izlenmeyen gönderiler sıraya geri konur. */
   save(isSeen: (key: string) => boolean): ChainState {
-    let keep = this.segs.filter((s) => s.viewed && !s.feed.finished);
+    let keep = this.segs.filter((s) => s.viewed && !isDone(s));
     if (keep.length > MAX_SEGMENTS) keep = [...keep.slice(0, MAX_SEGMENTS - 1), keep[keep.length - 1]];
-    return { segments: keep.map((s) => s.feed.save(s.delivered.filter((r) => !isSeen(r.key)))) };
+    return { segments: keep.map((s) => s.feed.save([...s.delivered.filter((r) => !isSeen(r.key)), ...s.waiting.map((w) => w.reel)])) };
   }
 }
